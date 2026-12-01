@@ -636,6 +636,8 @@ class _Connection:
         self.port = port
         self._sock = None
         self._buf = ""
+        # Firmware 10.03+ rpc1 session for the current socket, else None.
+        self._session = None
         self._lock = threading.Lock()
         # Keepalive state.  Guarded by _ka_lock, which is *never* held while
         # _lock is held, so a keepalive ping can't deadlock against a send.
@@ -718,11 +720,16 @@ class _Connection:
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         s.settimeout(self._READ_TIMEOUT)
         s.connect((self.ip, self.port))
-        # Authenticate if a key is configured (firmware 7.18+).
-        from .auth import authenticate, KEY_PATH as _AUTH_KEY
+        # Authenticate if a key is configured (firmware 7.18+).  On 10.03+
+        # this also yields the session every later message is sealed with.
+        from .auth import authenticate, SecureSession, KEY_PATH as _AUTH_KEY
+        session = None
         if _AUTH_KEY is not None:
-            authenticate(s)
+            result = authenticate(s)
+            if isinstance(result, SecureSession):
+                session = result
         self._sock = s
+        self._session = session
         self._buf = ""
 
     def _close_locked(self):
@@ -732,6 +739,7 @@ class _Connection:
             except OSError:
                 pass
             self._sock = None
+        self._session = None
         self._buf = ""
 
     def close(self):
@@ -740,10 +748,10 @@ class _Connection:
 
     # -- one request/reply round on the live socket -------------------------
     def _send_once(self, cmd, cmd_id, quiet=False):
-        message = json.dumps(cmd) + "\r\n"
+        from .auth import encode_message
         if VERBOSE_LEVEL >= 1 and not quiet:
-            print(f"\nSending: {message.strip()}")
-        self._sock.sendall(message.encode())
+            print(f"\nSending: {json.dumps(cmd)}")
+        self._sock.sendall(encode_message(cmd, self._session))
 
         # Read frames until the one matching cmd_id.  The Seestar interleaves
         # unsolicited events ("Event":"PiStatus", "temp", ...) onto the same
@@ -758,6 +766,8 @@ class _Connection:
             line, self._buf = self._buf.split("\r\n", 1)
             if not line:
                 continue
+            if self._session is not None:
+                line = self._session.unwrap(line)
             try:
                 frame = json.loads(line)
             except json.JSONDecodeError:

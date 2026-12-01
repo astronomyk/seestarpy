@@ -4,6 +4,7 @@ import time
 import threading
 
 from .. import connection
+from ..auth import SecureSession, encode_message
 from .event_stream import handle_event
 
 HEARTBEAT_INTERVAL = 3
@@ -13,7 +14,7 @@ _listener_thread = None
 _loop = None  # asyncio event loop running in the listener thread
 
 
-async def heartbeat(writer):
+async def heartbeat(writer, session=None):
     """
     Send periodic heartbeat messages to keep the TCP connection alive.
 
@@ -26,6 +27,9 @@ async def heartbeat(writer):
     ----------
     writer : asyncio.StreamWriter
         The open TCP writer for the Seestar connection.
+    session : auth.SecureSession, optional
+        The firmware 10.03+ session from :func:`auth.authenticate_async`;
+        heartbeats are sealed with it when given.
     """
     hb_i = 0
     while not _shutdown_event.is_set():
@@ -41,8 +45,7 @@ async def heartbeat(writer):
 
         if writer is not None:
             heartbeat_msg = {"id": int(time.time()), "method": method_name}
-            data = json.dumps(heartbeat_msg) + "\r\n"
-            writer.write(data.encode())
+            writer.write(encode_message(heartbeat_msg, session))
             await writer.drain()
             if connection.VERBOSE_LEVEL >= 2:
                 print("[heartbeat] Sent:", heartbeat_msg)
@@ -71,12 +74,16 @@ async def run():
             reader, writer = await asyncio.open_connection(ip, port)
             print(f"Connected to {ip}:{port}")
 
-            # Authenticate if a key is configured (firmware 7.18+).
+            # Authenticate if a key is configured (firmware 7.18+).  On
+            # 10.03+ every later message is sealed with the session.
             from ..auth import authenticate_async, KEY_PATH as _AUTH_KEY
+            session = None
             if _AUTH_KEY is not None:
-                await authenticate_async(reader, writer)
+                result = await authenticate_async(reader, writer)
+                if isinstance(result, SecureSession):
+                    session = result
 
-            hb_task = asyncio.create_task(heartbeat(writer))
+            hb_task = asyncio.create_task(heartbeat(writer, session))
 
             while not _shutdown_event.is_set():
                 try:
@@ -88,6 +95,8 @@ async def run():
                     continue
 
                 message = line.decode().strip()
+                if session is not None:
+                    message = session.unwrap(message)
                 try:
                     data = json.loads(message)
 

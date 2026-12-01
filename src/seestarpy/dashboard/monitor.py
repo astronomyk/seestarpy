@@ -29,6 +29,7 @@ import socket
 import threading
 import time
 
+from .. import auth
 from .. import connection
 from .. import stream as _stream
 # _num/_pair are aliases for the shared helpers in status, which this
@@ -319,9 +320,9 @@ class ScopeMonitor:
         while not self._stop.is_set():
             sock = None
             try:
-                sock = self._connect_command()
+                sock, session = self._connect_command()
                 self._set_connected(True)
-                self._read_events(sock)
+                self._read_events(sock, session)
             except Exception as exc:
                 self._set_connected(False, exc)
             finally:
@@ -338,16 +339,19 @@ class ScopeMonitor:
         sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         sock.settimeout(10)
         sock.connect((self.ip, connection.DEFAULT_PORT))
-        # Firmware 7.18+ wants a signed challenge before it will talk.
-        from .. import auth
+        # Firmware 7.18+ wants a signed challenge before it will talk; 10.03+
+        # also hands back the session every later message is sealed with.
+        session = None
         if auth.KEY_PATH is not None:
-            auth.authenticate(sock)
+            result = auth.authenticate(sock)
+            if isinstance(result, auth.SecureSession):
+                session = result
         # Short recv timeout so the loop below keeps control and can send
         # heartbeats on schedule; liveness is tracked separately.
         sock.settimeout(RECV_POLL_TIMEOUT)
-        return sock
+        return sock, session
 
-    def _read_events(self, sock):
+    def _read_events(self, sock, session=None):
         """Read ``\\r\\n``-delimited JSON until the socket dies."""
         buf = ""
         next_beat = 0.0
@@ -359,10 +363,8 @@ class ScopeMonitor:
                 method = self._HEARTBEAT_CYCLE[beat % len(self._HEARTBEAT_CYCLE)]
                 beat += 1
                 next_beat = now + HEARTBEAT_INTERVAL
-                sock.sendall(
-                    (json.dumps({"id": int(time.time()), "method": method})
-                     + "\r\n").encode()
-                )
+                sock.sendall(auth.encode_message(
+                    {"id": int(time.time()), "method": method}, session))
 
             try:
                 chunk = sock.recv(8192)
@@ -383,6 +385,8 @@ class ScopeMonitor:
             while "\r\n" in buf:
                 line, buf = buf.split("\r\n", 1)
                 if line.strip():
+                    if session is not None:
+                        line = session.unwrap(line)
                     self._handle_message(line)
 
     def _handle_message(self, line):
