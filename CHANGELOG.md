@@ -1,5 +1,28 @@
 # Changelog
 
+## Unreleased
+
+### Fixed — firmware 10.03 drops the connection during authentication
+
+Firmware 10.03 (app 3.5.0) encrypts port 4700 after the handshake and
+closes the socket on the first plain request it doesn't allow.  seestarpy's
+plain `pi_is_verified` was that request, so every command failed with
+`Connection closed during auth handshake` (issue #8).
+
+- `auth.authenticate()` / `authenticate_async()` read the `key_envelope`
+  from the `verify_client` reply.  When it says `msg_fmt: "rpc1"`, they
+  unwrap the session secret with the same `seestar.pem` (RSA-OAEP-SHA256)
+  and return an `auth.SecureSession`; otherwise they return `True` as before.
+- Every later message on that socket goes out as an AES-128-GCM `rpc1:`
+  record, and incoming records (replies and events) are opened before
+  parsing.  Covers the pooled command connection, the event listener and
+  the dashboard monitor.  Nothing changes for callers.
+- New `auth.encode_message()` and `auth.SecureChannelError` (a
+  `ConnectionError`, so a bad record reconnects and re-authenticates).
+- Firmware up to 9.75 keeps plain JSON; checked live on an S30 Pro on 9.31.
+  **The 10.03 path is built from the seestar-spec description and offline
+  tests; it has not been run against a 10.03 scope yet.**
+
 ## v0.8.0 — 2026-11-04
 
 Features from the decompiled Seestar app v3.4.1 (firmware 9.x), plus plan

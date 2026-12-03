@@ -41,6 +41,36 @@ All three steps happen behind the scenes.  Your code simply calls
    both old and new firmware.
 
 
+Encrypted messages (firmware 10.03+)
+------------------------------------
+
+Firmware 10.03 (app 3.5.0) keeps the handshake above but encrypts
+everything after it on port 4700.  The ``verify_client`` reply now
+carries a ``key_envelope`` with ``msg_fmt: "rpc1"``: a 48-byte session
+secret wrapped with the public half of the same key (RSA-OAEP-SHA256).
+From then on the telescope only accepts ``get_verify_str``,
+``verify_client``, ``test_connection`` and the three Wi-Fi methods as
+plain JSON.  Any other plain request makes it **close the connection
+without a reply**, which older seestarpy reports as
+``Connection closed during auth handshake`` (the plain ``pi_is_verified``
+in step 3 is the first request it drops).
+
+seestarpy unwraps the envelope with the key it already has, derives one
+AES-128-GCM key per direction (HKDF-SHA256), and sends each message as
+an ``rpc1:`` record from step 3 onwards.  Replies and events come back
+the same way and are opened transparently.  Nothing changes for your
+code and no extra key is needed.
+
+Firmware 9.75 also returns a ``key_envelope``, but without
+``msg_fmt: "rpc1"`` it only protects the Wi-Fi password fields, so
+seestarpy keeps talking plain JSON there.
+
+The record format comes from the clean-room
+`seestar-spec <https://github.com/zmerlynn/seestar-spec>`_ description of
+firmware 10.03 (``spec/control/secure-communication.md``).  Ports 4800 and
+4804 (image streams) are not affected.
+
+
 Setup
 -----
 
