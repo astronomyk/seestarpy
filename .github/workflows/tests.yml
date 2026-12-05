@@ -35,7 +35,7 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           python -c "import seestarpy; print(seestarpy.__name__)"
-          python -c "from seestarpy.events import event_watcher"
+          python -c "from seestarpy.events import event_listener, event_stream"
           python -c "from seestarpy import dashboard, stream, raw, ui, status"
 
       - name: Tests

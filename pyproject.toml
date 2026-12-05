@@ -45,6 +45,7 @@ dashboard = [
 dev = [
     "pytest>=7.0",
     "seestarpy[stream]",
+    "matplotlib",       # tests/test_plot_mosaic.py (plan.plot_mosaic_plan)
 ]
 docs = [
     "sphinx",
