@@ -2743,3 +2743,173 @@ def get_capabilities():
             if k in device}
     caps.update({k: v for k, v in device.items() if k.startswith("can_")})
     return caps
+
+
+# ---------------------------------------------------------------------------
+# Read-only methods the on-device ASCOM Alpaca bridge uses (issue #4).
+#
+# The bridge (server 1.3.1-1, bundled with firmware 9.75 / app 3.4.1) talks
+# to the same JSON-RPC server on port 4700.  Method names and parameters
+# come from its RPC table (``SeestarCtrl/StrMethod.cs``).  These wrappers
+# only read state: none of them moves the mount, focuser or filter wheel,
+# starts an exposure or changes a setting.
+# ---------------------------------------------------------------------------
+
+#: Control names :func:`get_control_value` accepts, as the bridge sends them.
+CONTROL_NAMES = ("Gain", "Exposure", "temperature")
+
+
+@multiple_ips
+def get_controls():
+    """
+    Return the camera's controls and their limits.
+
+    The Alpaca bridge reads this on camera connect for the gain range
+    (0 to 600) and the exposure range (30 µs to 2000 s on the telephoto,
+    30 µs to 60 s on the wide-angle camera).
+
+    Returns
+    -------
+    dict
+
+    Notes
+    -----
+    Accepts the ``ips`` keyword for multi-Seestar operation.
+    """
+    return send_command({"method": "get_controls"})
+
+
+@multiple_ips
+def get_control_value(name):
+    """
+    Read the current value of one camera control.
+
+    Parameters
+    ----------
+    name : str
+        ``"Gain"``, ``"Exposure"`` (µs) or ``"temperature"`` (sensor
+        temperature, which the bridge also reports as the focuser
+        temperature).  Case matters: these are the names the bridge sends.
+
+    Returns
+    -------
+    dict
+
+    Notes
+    -----
+    Read-only counterpart of :func:`set_control_value`.  Accepts the
+    ``ips`` keyword for multi-Seestar operation.
+    """
+    return send_command({"method": "get_control_value", "params": [name]})
+
+
+@multiple_ips
+def scope_get_track_mode():
+    """
+    Get the mount's tracking rate: sidereal, lunar or solar.
+
+    Returns
+    -------
+    dict
+
+    Notes
+    -----
+    Whether the mount is tracking at all is :func:`scope_get_track_state`.
+    Accepts the ``ips`` keyword for multi-Seestar operation.
+    """
+    return send_command({"method": "scope_get_track_mode"})
+
+
+@multiple_ips
+def scope_is_moving():
+    """
+    Report whether the mount is slewing.
+
+    The Alpaca bridge polls this after ``scope_goto`` until the result is
+    ``"none"``.
+
+    Returns
+    -------
+    dict
+
+    Notes
+    -----
+    Accepts the ``ips`` keyword for multi-Seestar operation.
+    """
+    return send_command({"method": "scope_is_moving"})
+
+
+@multiple_ips
+def scope_get_mode():
+    """
+    Get the mount's alignment mode: ``"eq"`` or ``"alt_az"``.
+
+    Returns
+    -------
+    dict
+
+    Notes
+    -----
+    :func:`seestarpy.status.is_eq_mode` reads the same thing from
+    ``get_device_state``.  Accepts the ``ips`` keyword for multi-Seestar
+    operation.
+    """
+    return send_command({"method": "scope_get_mode"})
+
+
+@multiple_ips
+def scope_get_pierside():
+    """
+    Get the side of the pier the optical tube is on.
+
+    Returns
+    -------
+    dict
+
+    Notes
+    -----
+    The Alpaca bridge defines this call but never sends it (its
+    ``SideOfPier`` throws ``NotImplemented``), so older firmware may answer
+    with an error code.  Accepts the ``ips`` keyword for multi-Seestar
+    operation.
+    """
+    return send_command({"method": "scope_get_pierside"})
+
+
+@multiple_ips
+def get_focuser_state():
+    """
+    Get the focuser's state, including whether it is moving.
+
+    Returns
+    -------
+    dict
+        Includes ``max_step_range``, the top of the focuser's range (2600
+        on the S30 Pro telephoto, per the Alpaca bridge).
+
+    Notes
+    -----
+    The position alone is :func:`get_focuser_position`.  Accepts the
+    ``ips`` keyword for multi-Seestar operation.
+    """
+    return send_command({"method": "get_focuser_state"})
+
+
+@multiple_ips
+def get_app_state():
+    """
+    Return the app state through ``get_app_state``.
+
+    The Alpaca bridge defines this method alongside
+    :func:`iscope_get_app_state`, which seestarpy already uses for the
+    per-operation state.  This wrapper exposes the bridge's variant as is.
+
+    Returns
+    -------
+    dict
+
+    Notes
+    -----
+    Accepts the ``ips`` keyword for multi-Seestar operation.
+    """
+    return send_command({"method": "get_app_state"})

@@ -57,6 +57,33 @@ def test_simple_getter_returns_dict(getter_name, verified_connection):
     assert "method" in result, f"{getter_name} response missing 'method' key: {result}"
 
 
+# Read-only getters the on-device Alpaca bridge uses (issue #4).  Only the
+# reply's shape is checked, since older firmware may answer some of them
+# with an error code.
+ALPACA_GETTERS = [
+    ("get_controls", ()),
+    ("get_control_value", ("Gain",)),
+    ("get_control_value", ("temperature",)),
+    ("scope_get_track_mode", ()),
+    ("scope_is_moving", ()),
+    ("scope_get_mode", ()),
+    ("scope_get_pierside", ()),
+    ("get_focuser_state", ()),
+    ("get_app_state", ()),
+]
+
+
+@pytest.mark.parametrize("getter_name, args", ALPACA_GETTERS)
+def test_alpaca_getter_returns_reply(getter_name, args, verified_connection):
+    """Each Alpaca-bridge getter should get a reply for its own method."""
+    func = getattr(raw, getter_name)
+    result = func(*args)
+    if isinstance(result, dict) and "method" not in result and "Event" in result:
+        result = func(*args)  # event broadcast race, as above
+    assert isinstance(result, dict), f"{getter_name} returned {type(result)}"
+    assert result.get("method") == getter_name, result
+
+
 # ------------------------------------------------------------------
 # Targeted structure tests
 # ------------------------------------------------------------------

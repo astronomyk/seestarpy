@@ -588,6 +588,39 @@ def is_parked():
 
 
 @multiple_ips
+def alpaca_enabled():
+    """
+    Check whether the Seestar's on-device ASCOM Alpaca server is switched on.
+
+    Reads ``alpaca_enable`` from ``get_setting``, which the Seestar app's
+    Alpaca switch sets.  When it is on, the server listens on port 32323.
+
+    Returns
+    -------
+    bool or None
+        ``None`` if the firmware does not report the setting (firmware
+        before 9.x ships no Alpaca server).
+
+    Notes
+    -----
+    Accepts the ``ips`` keyword for querying multiple Seestars simultaneously.
+
+    Examples
+    --------
+
+        >>> from seestarpy import status
+        >>> status.alpaca_enabled()
+        False
+
+    """
+    resp = raw.get_setting()
+    result = resp.get("result") if isinstance(resp, dict) else None
+    if not isinstance(result, dict) or "alpaca_enable" not in result:
+        return None
+    return bool(result["alpaca_enable"])
+
+
+@multiple_ips
 def get_coords():
     """
     Get the mount's current equatorial and horizontal coordinates.
