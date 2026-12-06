@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+### New — read-only methods from the on-device Alpaca bridge (issue #4, part 1)
+
+The read-only half of the RPC methods that ZWO's Alpaca bridge uses and
+seestarpy didn't wrap.  None of them moves the scope or changes a setting.
+
+- `raw.get_controls()`: camera controls and their limits.
+- `raw.get_control_value(name)`: `"Gain"`, `"Exposure"` or `"temperature"`
+  (names in `raw.CONTROL_NAMES`).
+- `raw.scope_get_track_mode()`: sidereal, lunar or solar tracking rate.
+- `raw.scope_is_moving()`, `raw.scope_get_mode()` (`eq` / `alt_az`),
+  `raw.scope_get_pierside()`.
+- `raw.get_focuser_state()`: includes `max_step_range`.
+- `raw.get_app_state()`: the bridge's variant of `iscope_get_app_state`.
+- `status.alpaca_enabled()`: reads `alpaca_enable` from `get_setting`;
+  `None` on firmware that doesn't report it.
+- The live suite checks each one (`tests/integration/test_01_raw_getters.py`).
+
+The methods that act on the scope (`start_exposure`, `scope_set_track_mode`,
+`scope_move ["none"]`, `stop_focuser`, `open_focuser`, `set_page`,
+`save_image`, the `alpaca_enable` switch) are left for a later change, so
+they can be tested live with the scope free.
+
 ### Fixed — firmware 10.03 drops the connection during authentication
 
 Firmware 10.03 (app 3.5.0) encrypts port 4700 after the handshake and
