@@ -61,12 +61,13 @@ def find_pem_keys(dump: str) -> list[str]:
 
 
 def extract_pem_from_xapk(xapk_path, progress=None) -> list[str]:
-    """Extract all PEM private keys from all APKs packed into an XAPK.
+    """Extract all PEM private keys from all APKs packed into a nested bundle.
 
     Parameters
     ----------
     xapk_path : str or Path
-        Path to an ``.xapk`` file.
+        Path to a nested zip file.  Usually that will be have an ``.xapk``
+        extension, but it doesn't have to be.
     progress : callable, optional
         One-arg callback invoked with human-readable status strings.
         Defaults to a no-op.
@@ -86,7 +87,7 @@ def extract_pem_from_xapk(xapk_path, progress=None) -> list[str]:
 
     with zipfile.ZipFile(xapk_path) as zf:
         apk_names = sorted(
-            n for n in zf.namelist() if Path(n).suffix == ".apk"
+            n for n in zf.namelist() if Path(n).suffix.lower() == ".apk"
         )
         log(f"Found {len(apk_names)} APK(s) in {xapk_path.name}")
         for apk_name in apk_names:
@@ -192,10 +193,11 @@ def main(argv=None) -> int:
     progress = (lambda _m: None) if args.quiet else (lambda m: print(m, file=sys.stderr))
 
     try:
-        if args.apk.endswith(".xapk"):
-            keys = extract_pem_from_xapk(args.apk, progress=progress)
-        else:
+        if args.apk.lower().endswith(".apk"):
             keys = extract_pem_from_apk(args.apk, progress=progress)
+        else:
+            # Assume it's a nested zip
+            keys = extract_pem_from_xapk(args.apk, progress=progress)
     except FileNotFoundError as e:
         print(f"error: {e}", file=sys.stderr)
         return 2

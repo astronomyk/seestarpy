@@ -185,6 +185,16 @@ def test_extract_pem_from_apk_deduplicates_same_key_across_archs(tmp_path):
     assert len(extract_pem_from_apk(apk)) == 1
 
 
+def test_extract_pem_from_uppercase_apk_member_name_succeeds(tmp_path):
+    so_data = b"\x00" + FAKE_KEY.encode()
+    apk = _make_apk(
+        tmp_path,
+        "armeabi.APK",
+        {"lib/armeabi-v7a/libopenssllib.so": so_data},
+    )
+    assert len(extract_pem_from_apk(apk)) == 1
+
+
 def test_extract_pem_from_apk_distinct_keys_across_archs_returns_both(tmp_path):
     apk = _make_apk(
         tmp_path,
@@ -326,6 +336,18 @@ def test_extract_pem_from_xapk_inner_apk_in_subdirectory(tmp_path):
     assert len(extract_pem_from_xapk(xapk)) == 1
 
 
+def test_extract_pem_from_xapk_inner_uppercase_apk_in_subdirectory(tmp_path):
+    so_data = b"\x00" + FAKE_KEY.encode()
+    xapk = _make_xapk(
+        tmp_path,
+        "subdir.xapk",
+        {"apks/config.arm64_v8a.APK": {
+            "lib/arm64-v8a/libopenssllib.so": so_data
+        }},
+    )
+    assert len(extract_pem_from_xapk(xapk)) == 1
+
+
 # ---------------------------------------------------------------------------
 # main() routes .xapk to the xapk extractor
 # ---------------------------------------------------------------------------
@@ -335,6 +357,34 @@ def test_main_routes_xapk_to_xapk_extractor(tmp_path, capsys):
     xapk = _make_xapk(
         tmp_path,
         "cli.xapk",
+        {"config.arm64_v8a.apk": {
+            "lib/arm64-v8a/libopenssllib.so": so_data
+        }},
+    )
+    rc = main([str(xapk), "--stdout", "--quiet"])
+    assert rc == 0
+    assert "BEGIN PRIVATE KEY" in capsys.readouterr().out
+
+
+def test_main_routes_uppercase_xapk_to_xapk_extractor(tmp_path, capsys):
+    so_data = b"\x00" + FAKE_KEY.encode()
+    xapk = _make_xapk(
+        tmp_path,
+        "cli.XAPK",
+        {"config.arm64_v8a.apk": {
+            "lib/arm64-v8a/libopenssllib.so": so_data
+        }},
+    )
+    rc = main([str(xapk), "--stdout", "--quiet"])
+    assert rc == 0
+    assert "BEGIN PRIVATE KEY" in capsys.readouterr().out
+
+
+def test_main_routes_arbitrary_file_to_xapk_extractor(tmp_path, capsys):
+    so_data = b"\x00" + FAKE_KEY.encode()
+    xapk = _make_xapk(
+        tmp_path,
+        "cli.nested-zip",
         {"config.arm64_v8a.apk": {
             "lib/arm64-v8a/libopenssllib.so": so_data
         }},
